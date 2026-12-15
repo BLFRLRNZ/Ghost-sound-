@@ -91,10 +91,10 @@ input[type=range]{width:100%;height:38px;accent-color:var(--accent)}
       <button class="mode" data-mode="arco"><b>Arco</b><span>Una mano preme le note sulla tastiera nera, l'altra striscia avanti e indietro nella zona dell'archetto, che va da solo sulla corda che stai premendo. Più veloce strisci, più forte suona.</span></button>
       <button class="mode" data-mode="facile"><b>Facile</b><span>Tieni il dito su una nota e il violino suona da solo finché non lo alzi. Va benissimo con una mano sola.</span></button>
       <button class="mode" data-mode="pizz"><b>Pizzicato</b><span>Tocca una nota per pizzicare la corda. Se fai scivolare il dito, la nota scivola con lui.</span></button>
-      <button class="mode" data-mode="moto"><b>Telefono-arco</b><span>Tieni il telefono come un archetto e muovilo avanti e indietro: più veloce, più forte. Alza o abbassa la punta per cambiare corda; il pollice sceglie la nota. Blocca prima la rotazione dello schermo.</span></button>
+      <button class="mode" data-mode="moto"><b>Telefono-arco</b><span>Tieni il telefono come un archetto e muovilo avanti e indietro: più veloce, più forte. Alza o abbassa la punta per cambiare corda. Le note sono cinque tasti grandi su tutto lo schermo, per una o due mani. Se lo tieni in verticale, blocca prima la rotazione dello schermo.</span></button>
     </div>
     <p id="introMsg" class="tip warn" role="status"></p>
-    <p class="tip">Meglio in orizzontale. Le corde sono Sol, Re, La e Mi: la prima casella di ognuna è la corda vuota. Con più dita suoni due corde insieme. Su iPhone, se non senti nulla, alza il volume e controlla l'interruttore del silenzioso.</p>
+    <p class="tip">Meglio in orizzontale. Le corde sono Sol, Re, La e Mi: la prima casella di ognuna è la corda vuota. Con più dita suoni due corde insieme. Su una nota, dondola il dito per farla ondulare o fallo scivolare verso la nota vicina. Su iPhone, se non senti nulla, alza il volume e controlla l'interruttore del silenzioso.</p>
   </div>
 </div>
 
@@ -118,8 +118,8 @@ input[type=range]{width:100%;height:38px;accent-color:var(--accent)}
       <div class="row"><label>Sensibilità al movimento</label><input id="msens" type="range" min="0" max="100" aria-label="Sensibilità al movimento"></div>
     </div>
     <p class="tip">Archetto. Segue le dita: suona la corda su cui premi la nota, quindi non devi mirarla e puoi strisciare in qualsiasi direzione; se alzi il dito la nota resta finché l'archetto è giù, così passi da una nota all'altra senza buchi. Manuale: come su un violino vero, suona la corda su cui si trova e la cambi facendolo scorrere da una corda all'altra; striscia lungo le corde.</p>
-    <p class="tip">Intonazione. Guidata: ogni casella è una nota giusta, impossibile stonare. Libera: come un violino vero, dipende da dove metti il dito (in alto vedi di quanti centesimi sei fuori).</p>
-    <p class="tip">Telefono-arco. Col telefono in piano suoni la corda La; "Centra su La" prende come riferimento l'inclinazione di quel momento. Se il suono parte a fatica alza la sensibilità, se parte da solo abbassala. La nota resta quella dell'ultimo tasto toccato: per la corda vuota tocca il tasto in basso.</p>
+    <p class="tip">Intonazione. Guidata: la nota è giusta ovunque premi; se dondoli il dito ondula (vibrato), se lo fai scivolare passa in modo continuo alla nota vicina, e quando ti fermi torna giusta. Mentre la muovi tu, il vibrato automatico si ferma. Libera: come un violino vero, dipende da dove metti il dito (in alto vedi di quanti centesimi sei fuori).</p>
+    <p class="tip">Telefono-arco. Col telefono in piano suoni la corda La; "Centra su La" prende come riferimento l'inclinazione di quel momento. Se il suono parte a fatica alza la sensibilità, se parte da solo abbassala. La nota resta quella dell'ultimo tasto toccato: per la corda vuota tocca il suo tasto. Con un secondo dito su un altro tasto fai il trillo.</p>
     <p class="tip">Timbro. Se dall'altoparlante del telefono il suono è aspro prova Caldo; con le cuffie si sente meglio la cassa del violino.</p>
     <button class="done" id="doneBtn">Fatto</button>
   </div>
@@ -469,7 +469,7 @@ function applyMix(){
 }
 
 // porta una corda verso nota (semitoni dalla corda vuota) e intensità tg (0..1) all'istante t
-function setVoice(Gr, t, s, semis, tg){
+function setVoice(Gr, t, s, semis, tg, vibOK){
   const v = Gr.v[s], midi = STR[s].midi + semis, fr = mtof(midi);
   if (Math.abs(fr - v.fr) > 0.02) {
     if (v.amp < 0.01 && tg > 0) { v.osc.frequency.cancelScheduledValues(t); v.osc.frequency.setValueAtTime(fr, t); }
@@ -490,7 +490,7 @@ function setVoice(Gr, t, s, semis, tg){
     v.f.frequency.setTargetAtTime(clamp(fr * (5 + 20 * Math.pow(tg, 0.8)), 1400, 9500), t, 0.04);
     v.amp = tg; v.dirty = false;
   }
-  const want = (S.vibrato === 'on' && tg > 0.03 && semis > 0.3) ? (S.tuning === 'snap' ? 18 : 13) : 0;
+  const want = (S.vibrato === 'on' && vibOK !== false && tg > 0.03 && semis > 0.3) ? (S.tuning === 'snap' ? 18 : 13) : 0;
   const key = Math.round(midi);
   if (key !== v.key || want !== v.want) {
     const g = v.vib.gain;
@@ -532,10 +532,63 @@ const PLUCK_GAIN = 1.3;
 
 /* ---------- stato del gioco ---------- */
 const P = new Map();
-const SS = [0, 1, 2, 3].map(() => ({semis:0, target:0, vis:0, pvis:0, pT:1, pmidi:0, stopA:0, active:null, t0:0}));
+const SS = [0, 1, 2, 3].map(() => ({semis:0, target:0, vis:0, pvis:0, pT:1, pmidi:0, stopA:0, active:null, t0:0, man:-9}));
 let clock = 0;
 let hasBowed = false, hintUntil = 0, hintCount = 0;
 let ghost = null, lastStr = 2;   // nota tenuta un attimo dopo aver alzato il dito; ultima corda premuta
+
+/* ---------- dito "elastico" (intonazione guidata) ----------
+   Il tasto dà subito la nota giusta, ovunque lo premi. Poi il dito può farla ondulare (dondolando: vibrato)
+   e farla scivolare verso il tasto vicino (glissando); quando il dito si ferma, la nota torna giusta lì dov'è.
+   u = posizione del dito lungo la fila dei tasti (px, cresce verso le note acute); ks = lunghezza di un tasto;
+   b.a = punto in cui la nota è esatta ("ancora"); in b.lo e b.hi la nota è a metà strada col tasto sotto e con quello sopra. */
+function bendReset(b, ks, kmax){
+  const H = Math.min(4, 0.06 * ks);
+  b.ks = ks; b.lo = b.k * ks - (b.k > 0 ? H : 0); b.hi = (b.k + 1) * ks + (b.k < kmax ? H : 0);
+}
+function bendNew(u, ks, kmax){
+  const b = {k:clamp(Math.floor(u / ks), 0, kmax), a:u, pu:u, spd:0, vel:0, slide:0, lo:0, hi:0, ks};
+  bendReset(b, ks, kmax); b.a = clamp(u, b.lo, b.hi);
+  return b;
+}
+function bendStep(b, u, dt, ks, kmax){
+  const H = Math.min(4, 0.06 * ks), Rr = clamp(0.28 * ks, 8, 44), Rl = clamp(0.22 * ks, 6, 36), kf = 1 - Math.exp(-dt / 0.04);
+  if (b.ks !== ks) bendReset(b, ks, kmax);
+  const vel = (u - b.pu) / dt; b.pu = u;
+  b.vel += (vel - b.vel) * kf; b.spd += (Math.abs(vel) - b.spd) * kf;
+  let lo = b.k * ks, hi = lo + ks;
+  if (u > hi + H && b.k < kmax) {
+    // passato al tasto sopra: lì la nota diventa giusta poco dopo il confine
+    b.k = Math.min(kmax, Math.floor(u / ks)); lo = b.k * ks; hi = lo + ks;
+    b.lo = lo + H; b.hi = hi + (b.k < kmax ? H : 0); b.a = lo + H + Rl; b.slide = 1;
+  } else if (u < lo - H && b.k > 0) {
+    b.k = Math.max(0, Math.floor(u / ks)); lo = b.k * ks; hi = lo + ks;
+    b.hi = hi - H; b.lo = lo - (b.k > 0 ? H : 0); b.a = hi - H - Rl; b.slide = -1;
+  }
+  if (b.slide && (b.spd < 40 || b.vel * b.slide < -30)) b.slide = 0;   // dito fermo o tornato indietro: scivolata finita
+  // durante una scivolata, dentro il tasto la nota resta giusta sotto il dito (fino alla zona vicina al confine successivo)
+  if (b.slide > 0 && u > b.a) b.a = Math.max(b.a, Math.min(u, hi - Rr));
+  if (b.slide < 0 && u < b.a) b.a = Math.min(b.a, Math.max(u, lo + Rr));
+  b.a += (u - b.a) * (1 - Math.exp(-dt / 0.35));                       // il punto intonato si ricentra piano sotto il dito (il vibrato resta centrato sulla nota)
+  if (b.spd < 30) b.a += (u - b.a) * (1 - Math.exp(-dt / 0.1));        // dito fermo: la nota torna giusta dov'è
+  b.a = clamp(b.a, b.lo, b.hi);
+}
+// base = semitoni del tasto; up, down = semitoni fino al tasto sopra e a quello sotto (0 = di lì non si va)
+function bendSemis(b, u, base, up, down){
+  const d = u - b.a, x = Math.max(0, Math.abs(d) - 1.5), E = Math.min(8, 0.2 * b.ks);
+  if (d >= 0) {
+    // corda vuota: niente vibrato, come sul violino vero (ma si può scivolare verso il primo dito)
+    const h = up / 2, B = base > 0 ? Math.min(0.36, 0.8 * h) : 0, r = Math.min(1, d / Math.max(E, b.hi - b.a));
+    return base + B * Math.tanh(x / 9) * (1 - r) + h * r;
+  }
+  const h = down / 2, B = Math.min(0.36, 0.8 * h), r = Math.min(1, -d / Math.max(E, b.a - b.lo));
+  return base - B * Math.tanh(x / 9) * (1 - r) - h * r;
+}
+// semitoni dalla corda vuota per un dito sulla tastiera del violino a tocco
+function fingerSemis(p){
+  if (S.tuning !== 'snap' || !p.b) return semisAt(p.a);
+  return bendSemis(p.b, p.a - G.a0, p.b.k, 1, p.b.k > 0 ? 1 : 0);
+}
 
 function local(e){
   const r = cv.getBoundingClientRect();
@@ -552,12 +605,12 @@ cv.addEventListener('pointerdown', e => {
   e.preventDefault();
   initAudio();
   try { cv.setPointerCapture(e.pointerId); } catch (err) {}
-  if (S.mode === 'moto') { if (motoTouch(e, true)) M.thumb = e.pointerId; return; }
+  if (S.mode === 'moto') { const u = motoU(e); M.touches.set(e.pointerId, {u, seq:++M.seq, b:bendNew(u, G.L / 5, 4)}); return; }
   const [a, c] = local(e);
   const lane = laneWithHyst(c, null);
   const p = {id:e.pointerId, type: a < G.aF ? 'finger' : 'bow', a, c, lane, str:3 - lane, acc:0, speed:0, la:a, lc:c, pl:null};
   P.set(e.pointerId, p);
-  if (p.type === 'finger') { ghost = null; lastStr = 3 - lane; }
+  if (p.type === 'finger') { ghost = null; lastStr = 3 - lane; p.b = bendNew(a - G.a0, G.cell, +S.range); }
   if (S.mode === 'pizz') {
     const s = 3 - lane;
     if (p.type === 'finger') p.pl = pluck(s, STR[s].midi + semisAt(a));
@@ -570,7 +623,7 @@ cv.addEventListener('pointerdown', e => {
 }, {passive:false});
 
 cv.addEventListener('pointermove', e => {
-  if (S.mode === 'moto') { if (e.pointerId === M.thumb) motoTouch(e, false); return; }
+  if (S.mode === 'moto') { const t = M.touches.get(e.pointerId); if (t) t.u = motoU(e); return; }
   const p = P.get(e.pointerId); if (!p) return;
   let evs = e.getCoalescedEvents ? e.getCoalescedEvents() : null;
   if (!evs || !evs.length) evs = [e];
@@ -588,7 +641,7 @@ cv.addEventListener('pointermove', e => {
       const s = 3 - p.lane;
       if (s !== p.pl.s) p.pl = null;
       else {
-        const m = STR[s].midi + semisAt(p.a);
+        const m = STR[s].midi + fingerSemis(p);
         p.pl.src.playbackRate.setTargetAtTime(p.pl.rate * Math.pow(2, (m - p.pl.midi) / 12), AC.currentTime, 0.006);
         SS[s].pmidi = m;
       }
@@ -596,14 +649,14 @@ cv.addEventListener('pointermove', e => {
   }
 });
 function endPointer(e){
-  if (e.pointerId === M.thumb) M.thumb = null;
+  M.touches.delete(e.pointerId);
   const p = P.get(e.pointerId);
   if (p) {
     let fingers = 0, bows = 0;
     for (const q of P.values()) if (q !== p) { if (q.type === 'finger') fingers++; else bows++; }
     // alzando l'ultimo dito mentre l'archetto suona, la nota resta "tenuta": passando a un'altra nota o corda non ci sono buchi
     // (segue le dita: finché l'archetto resta giù; manuale: solo un attimo, poi suona la corda vuota come su un violino vero)
-    if (p.type === 'finger' && S.mode === 'arco' && !fingers && bows) ghost = {s:3 - p.lane, k:semisAt(p.a), until:S.bow === 'free' ? clock + 0.11 : Infinity};
+    if (p.type === 'finger' && S.mode === 'arco' && !fingers && bows) ghost = {s:3 - p.lane, k:S.tuning === 'snap' && p.b ? p.b.k : semisAt(p.a), until:S.bow === 'free' ? clock + 0.11 : Infinity};
     if (p.type === 'bow' && !bows) ghost = null;
   }
   P.delete(e.pointerId);
@@ -622,9 +675,10 @@ function compute(dt){
   const F = [null, null, null, null];
   let nF = 0;
   for (const p of P.values()) if (p.type === 'finger') {
-    const s = 3 - p.lane, k = semisAt(p.a);
+    if (p.b) bendStep(p.b, p.a - G.a0, dt, G.cell, +S.range);
+    const s = 3 - p.lane, k = fingerSemis(p);
     if (!F[s]) nF++;
-    if (!F[s] || k > F[s].k) F[s] = {k, id:p.id};
+    if (!F[s] || k > F[s].k) F[s] = {k, id:p.id, b:p.b};
   }
   if (ghost) {
     if (!nF && clock < ghost.until && S.mode === 'arco') { F[ghost.s] = {k:ghost.k, id:-1}; nF = 1; }
@@ -643,6 +697,8 @@ function compute(dt){
     if (f && st.active == null) st.t0 = clock;
     st.semis = f ? f.k : 0;
     st.active = f ? f.id : null;
+    // se la nota la muovi tu (dondolio o scivolata), il vibrato automatico si fa da parte
+    if (f && f.b && S.tuning === 'snap' && (f.b.spd > 30 || Math.abs(f.k - f.b.k) > 0.05)) st.man = clock;
     st.stopA = st.semis > 0 ? aOfSemi(st.semis) : G.a0;
     let sp = 0;
     for (const p of P.values()) if (p.type === 'bow' && (p.on ? p.on[s] : p.str === s)) sp = Math.max(sp, p.speed);
@@ -666,7 +722,7 @@ function compute(dt){
 function updateAudio(){
   if (!A || AC.state !== 'running') return;
   const t = AC.currentTime;
-  for (let s = 0; s < 4; s++) setVoice(A, t, s, SS[s].semis, SS[s].target);
+  for (let s = 0; s < 4; s++) setVoice(A, t, s, SS[s].semis, SS[s].target, clock - SS[s].man > 0.6);
 }
 
 /* ---------- lettura in alto ---------- */
@@ -748,7 +804,7 @@ function draw(now){
   const bubbles = [];
   for (const p of P.values()) {
     if (p.type !== 'finger') continue;
-    const s = 3 - p.lane, cc = cOf(s), semi = semisAt(p.a);
+    const s = 3 - p.lane, cc = cOf(s), semi = S.tuning === 'snap' && p.b ? p.b.k : semisAt(p.a);
     const ax = S.tuning === 'snap' ? aOfSemi(semi) : p.a;
     const on = SS[s].active === p.id;
     const r = Math.min(G.lane * 0.34, 26 * k);
@@ -796,7 +852,7 @@ function frame(now){
 }
 
 /* ---------- telefono come arco (sensori di movimento) ---------- */
-const M = {ok:false, n:0, tEv:0, tOn:0, elev:0, erate:0, lastB:null, tO:0, tG:0, tM:0, v:[0, 0, 0], grav:null, still:0, speed:0, bow:0, u:2, deg:0, fs:0, thumb:null};
+const M = {ok:false, n:0, tEv:0, tOn:0, elev:0, erate:0, lastB:null, tO:0, tG:0, tM:0, v:[0, 0, 0], grav:null, still:0, speed:0, bow:0, u:2, deg:0, fs:0, touches:new Map(), seq:0, act:null};
 const MAJOR = [0, 2, 4, 5, 7, 9, 11];
 const IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 let wake = null, offKey = null, offs = null;
@@ -876,19 +932,16 @@ function keepAwake(){
   try { if (navigator.wakeLock && S.mode === 'moto' && !document.hidden) navigator.wakeLock.request('screen').then(w => { wake = w; }).catch(() => {}); } catch (e) {}
 }
 
-// riquadri in px: pannello delle corde e striscia delle note (sotto il pollice)
-function motoGeom(){
-  const W = G.W, H = G.H;
-  return H >= W ? {v:true, px:0, py:0, pw:W, ph:H * 0.4, sx:0, sy:H * 0.4, sw:W, sh:H * 0.6}
-                : {v:false, px:0, py:0, pw:W * 0.4, ph:H, sx:W * 0.4, sy:0, sw:W * 0.6, sh:H};
+// posizione del dito lungo la fila dei cinque tasti: in verticale le note salgono verso l'alto, in orizzontale verso destra
+function motoU(e){
+  const r = cv.getBoundingClientRect();
+  return G.portrait ? G.L - (e.clientY - r.top) : e.clientX - r.left;
 }
-function motoTouch(e, strict){
-  const r = cv.getBoundingClientRect(), q = motoGeom();
-  const f = q.v ? 1 - (e.clientY - r.top - q.sy) / q.sh : (e.clientX - r.left - q.sx) / q.sw;
-  if (strict && (f < 0 || f > 1)) return false;
-  const fc = clamp(f, 0, 0.9999);
-  M.deg = Math.floor(fc * 5); M.fs = clamp(fc * 8 - 0.5, 0, 7);
-  return true;
+// con più dita giù vale l'ultimo appoggiato: così un secondo dito fa il trillo e, alzandolo, si torna alla nota del primo
+function motoActive(){
+  let a = null;
+  for (const t of M.touches.values()) if (!a || t.seq > a.seq) a = t;
+  return a;
 }
 
 function computeMoto(dt){
@@ -898,16 +951,26 @@ function computeMoto(dt){
   M.bow = v > 0.07 ? Math.min(1, Math.pow((v - 0.07) / 1.1, 0.6)) : 0;
   // telefono in piano = corda La; ogni "angolo tra le corde" in su o in giù si passa alla corda accanto
   M.u = clamp(2 + (S.minv === 'down' ? -1 : 1) * (M.elev - S.me0) / (+S.mang), 0, 3);
-  const off = scaleOffsets();
+  const ks = G.L / 5, off = scaleOffsets(), snap = S.tuning === 'snap';
+  for (const t of M.touches.values()) bendStep(t.b, t.u, dt, ks, 4);
+  const act = M.act = motoActive();
+  if (act) { M.deg = act.b.k; M.fs = clamp(act.u / G.L * 8 - 0.5, 0, 7); }   // senza dita resta l'ultima nota toccata
+  let man = !!act && snap && act.b.spd > 30;
   for (let s = 0; s < 4; s++) {
-    const st = SS[s];
+    const st = SS[s], o = off[s];
     // vicino al confine fra due corde suonano tutte e due per un attimo, come un arco vero che le tocca entrambe
     const amp = M.bow * clamp((0.55 - Math.abs(M.u - s)) / 0.1, 0, 1);
-    st.semis = S.tuning === 'snap' ? off[s][M.deg] : M.fs;
+    if (!snap) st.semis = M.fs;
+    else if (act) {
+      const k = act.b.k;
+      st.semis = bendSemis(act.b, act.u, o[k], k < 4 ? o[k + 1] - o[k] : 1, k > 0 ? o[k] - o[k - 1] : 0);
+      if (Math.abs(st.semis - o[k]) > 0.05) man = true;
+    } else st.semis = o[M.deg];
     st.active = null; st.target = amp;
     st.vis += (amp - st.vis) * (1 - Math.exp(-dt / (amp > st.vis ? 0.04 : 0.12)));
     st.pvis *= Math.exp(-dt * 6.9 / st.pT);
   }
+  if (man) for (const st of SS) st.man = clock;   // se la nota la muovi tu, il vibrato automatico si fa da parte
 }
 
 function wrapText(c, txt, x, y, maxW, lh){
@@ -917,98 +980,116 @@ function wrapText(c, txt, x, y, maxW, lh){
   lines.forEach((l, i) => c.fillText(l, x, y + (i - (lines.length - 1) / 2) * lh));
 }
 
+// tasti delle note a tutto schermo; sopra, in trasparenza, le quattro corde e l'archetto che si inclina col telefono
 function drawMoto(now){
-  const c = g, q = motoGeom(), k = clamp(Math.min(G.W, G.H) / 390, 0.85, 1.5);
-  const names = S.names === 'en' ? EN : IT, sgn = S.minv === 'down' ? -1 : 1, font = (w, px) => `${w} ${Math.round(px * k)}px -apple-system,system-ui,sans-serif`;
-  setScreen(c);
-  c.textAlign = 'center'; c.textBaseline = 'middle';
+  const c = g, L = G.L, X = G.X, ks = L / 5, k = clamp(G.short / 390, 0.85, 1.5);
+  const names = S.names === 'en' ? EN : IT, sgn = S.minv === 'down' ? -1 : 1, snap = S.tuning === 'snap';
+  const font = (w, px) => `${w} ${Math.round(px * k)}px -apple-system,system-ui,sans-serif`;
+  const uToA = u => G.portrait ? L - u : u;
+  const act = M.act, held = !!act, sd = clamp(Math.round(M.u), 0, 3), off = scaleOffsets()[sd];
+  const wOf = s => clamp((0.55 - Math.abs(M.u - s)) / 0.1, 0, 1);
+  const pcs = MAJOR.map(x => (x + (+S.key)) % 12);
 
-  // pannello: le quattro corde e l'archetto, che si inclina insieme al telefono
-  const wg = c.createLinearGradient(q.px, 0, q.px + q.pw, 0);
-  wg.addColorStop(0, '#5b2409'); wg.addColorStop(0.5, '#a9541a'); wg.addColorStop(1, '#5b2409');
-  c.fillStyle = wg; c.fillRect(q.px, q.py, q.pw, q.ph);
-  const sh = c.createRadialGradient(q.px + q.pw / 2, q.py + q.ph * 0.45, 0, q.px + q.pw / 2, q.py + q.ph * 0.45, Math.max(q.pw, q.ph) * 0.75);
-  sh.addColorStop(0, 'rgba(255,205,140,.2)'); sh.addColorStop(1, 'rgba(20,8,0,.4)');
-  c.fillStyle = sh; c.fillRect(q.px, q.py, q.pw, q.ph);
-  const xs = s => q.px + q.pw * (0.2 + 0.2 * s), y0 = q.py + 56 * k, y1 = q.py + q.ph - 44 * k, yc = (y0 + y1) / 2;
-  for (let s = 0; s < 4; s++) {
-    const st = SS[s], x = xs(s), amp = Math.sqrt(Math.min(1, st.vis)) * 8 * k;
-    if (st.vis > 0.01) {
-      c.beginPath(); c.moveTo(x, y0); c.quadraticCurveTo(x - 2 * amp, yc, x, y1); c.quadraticCurveTo(x + 2 * amp, yc, x, y0); c.closePath();
-      c.fillStyle = `rgba(${STR[s].glow},.45)`; c.fill();
-    }
-    c.lineCap = 'round';
-    c.strokeStyle = 'rgba(0,0,0,.45)'; c.lineWidth = STR[s].w * k * 1.3 + 1.5;
-    c.beginPath(); c.moveTo(x + 2 * k, y0); c.lineTo(x + 2 * k, y1); c.stroke();
-    c.strokeStyle = STR[s].col; c.lineWidth = STR[s].w * k * 1.3;
-    c.beginPath(); c.moveTo(x, y0); c.lineTo(x, y1); c.stroke();
-    c.font = font(700, 15);
-    c.fillStyle = Math.round(M.u) === s ? '#ffd9a0' : 'rgba(255,236,210,.5)';
-    c.fillText(S.names === 'en' ? STR[s].en : STR[s].it, x, y1 + 22 * k);
-  }
-  const xc = q.px + q.pw * (0.2 + 0.2 * M.u), phi = clamp(sgn * (M.elev - S.me0), -40, 40) * Math.PI / 180;
-  const cs = Math.cos(phi), sn = Math.sin(phi), Lb = q.pw + q.ph, ox = 11 * k * sn, oy = -11 * k * cs;
-  c.save(); c.beginPath(); c.rect(q.px, q.py, q.pw, q.ph); c.clip();
-  for (let s = 0; s < 4; s++) {
-    const wgt = clamp((0.55 - Math.abs(M.u - s)) / 0.1, 0, 1);
-    if (!wgt) continue;
-    const x = xs(s), y = yc + (x - xc) * Math.tan(phi), R = 34 * k;
-    const rg = c.createRadialGradient(x, y, 0, x, y, R);
-    rg.addColorStop(0, `rgba(255,236,200,${(0.3 + 0.6 * SS[s].vis) * wgt})`); rg.addColorStop(1, 'rgba(255,205,140,0)');
-    c.fillStyle = rg; c.fillRect(x - R, y - R, 2 * R, 2 * R);
-  }
-  c.lineCap = 'butt';
-  c.strokeStyle = 'rgba(70,30,10,.95)'; c.lineWidth = 5 * k;
-  c.beginPath(); c.moveTo(xc - Lb * cs + ox, yc - Lb * sn + oy); c.lineTo(xc + Lb * cs + ox, yc + Lb * sn + oy); c.stroke();
-  c.strokeStyle = 'rgba(250,242,225,.95)'; c.lineWidth = 7 * k;
-  c.beginPath(); c.moveTo(xc - Lb * cs, yc - Lb * sn); c.lineTo(xc + Lb * cs, yc + Lb * sn); c.stroke();
-  c.fillStyle = '#fff6e6';
-  for (let s = 0; s < 4; s++) if (Math.abs(M.u - s) < 0.55) { const x = xs(s); c.beginPath(); c.arc(x, yc + (x - xc) * Math.tan(phi), 5 * k, 0, Math.PI * 2); c.fill(); }
-  c.restore();
-  // quanto "tira" l'arco: barra sul bordo del pannello
-  c.fillStyle = 'rgba(0,0,0,.5)';
-  if (q.v) { c.fillRect(q.px, q.py + q.ph - 6, q.pw, 6); c.fillStyle = '#eaa24c'; c.fillRect(q.px, q.py + q.ph - 6, q.pw * M.bow, 6); }
-  else { c.fillRect(q.px + q.pw - 6, q.py, 6, q.ph); c.fillStyle = '#eaa24c'; c.fillRect(q.px + q.pw - 6, q.py + q.ph * (1 - M.bow), 6, q.ph * M.bow); }
-  if (!(M.ok && now - M.tEv < 500)) {
-    c.fillStyle = 'rgba(18,10,6,.8)'; c.fillRect(q.px, q.py, q.pw, q.ph);
-    c.fillStyle = '#ffd9a0'; c.font = font(600, 15);
-    wrapText(c, !M.ok ? 'Sensori non attivi: tocca ? e scegli Telefono-arco.'
-      : M.n === 0 && now - M.tOn > 1500 ? 'Non arrivano dati dai sensori di movimento. Questa modalità funziona su un telefono, aprendo la pagina in Safari o Chrome.'
-      : 'In attesa dei sensori…', q.px + q.pw / 2, q.py + q.ph / 2, q.pw - 44, 21 * k);
-  }
-
-  // striscia delle note per il pollice: valgono per la corda su cui si trova l'arco
-  c.fillStyle = '#141110'; c.fillRect(q.sx, q.sy, q.sw, q.sh);
-  const sd = clamp(Math.round(M.u), 0, 3), off = scaleOffsets()[sd], held = M.thumb != null;
-  if (S.tuning === 'snap') {
+  // tasti
+  setLocal(c);
+  c.fillStyle = '#141110'; c.fillRect(-2, -2, L + 4, X + 4);
+  if (snap) {
     for (let i = 0; i < 5; i++) {
-      const b = q.v ? [q.sx, q.sy + q.sh * (1 - (i + 1) / 5), q.sw, q.sh / 5] : [q.sx + q.sw * i / 5, q.sy, q.sw / 5, q.sh];
-      const on = M.deg === i, cx = b[0] + b[2] / 2, cy = b[1] + b[3] / 2;
-      c.fillStyle = on ? (held ? 'rgba(234,162,76,.96)' : 'rgba(234,162,76,.55)') : (i % 2 ? '#211b17' : '#191411');
-      c.fillRect(b[0] + 1, b[1] + 1, b[2] - 2, b[3] - 2);
-      c.fillStyle = on ? '#1b120c' : '#f6ecdf'; c.font = font(700, 27);
-      c.fillText(S.names === 'none' ? String(i) : names[pc12(STR[sd].midi + off[i])], cx, cy - 8 * k);
-      c.fillStyle = on ? 'rgba(27,18,12,.8)' : 'rgba(246,236,223,.5)'; c.font = font(600, 12);
-      c.fillText(i === 0 ? 'corda vuota' : i + 'º dito', cx, cy + 17 * k);
+      const on = M.deg === i;
+      c.fillStyle = on ? (held ? 'rgba(234,162,76,.96)' : 'rgba(234,162,76,.5)') : (i % 2 ? '#261f19' : '#1b1512');
+      c.fillRect(Math.min(uToA(i * ks), uToA((i + 1) * ks)) + 1, 0, ks - 2, X);
+    }
+    if (act) {
+      // riga scura = punto in cui la nota è giusta; riga chiara = il dito: dondolandolo la nota ondula
+      // (interrotte al centro per non coprire il nome della nota)
+      const gap = 64 * k;
+      for (const [c0, c1] of [[0, X / 2 - gap], [X / 2 + gap, X]]) {
+        c.fillStyle = 'rgba(27,18,12,.4)'; c.fillRect(uToA(act.b.a) - 1.5, c0, 3, c1 - c0);
+        c.fillStyle = 'rgba(255,250,240,.75)'; c.fillRect(uToA(act.u) - 1, c0, 2, c1 - c0);
+      }
     }
   } else {
     // intonazione libera: striscia continua, dalla corda vuota a 7 semitoni più su
-    const pcs = MAJOR.map(x => (x + (+S.key)) % 12);
+    c.fillStyle = 'rgba(255,238,215,.13)';
+    for (let j = 0; j < 8; j++) c.fillRect(uToA((j + 0.5) * L / 8) - 0.5, 0, 1, X);
+    c.fillStyle = held ? '#eaa24c' : 'rgba(234,162,76,.55)';
+    c.fillRect(uToA((M.fs + 0.5) * L / 8) - 2.5 * k, 0, 5 * k, X);
+  }
+
+  // corde e archetto in trasparenza
+  const cS = [0.86, 0.66, 0.34, 0.14].map(f => X * f), aEnd = L - (G.portrait ? 28 : 50) * k;
+  for (let s = 0; s < 4; s++) {
+    const st = SS[s], cc = cS[s], amp = Math.sqrt(Math.min(1, st.vis)) * 9 * k;
+    if (st.vis > 0.01) {
+      c.beginPath(); c.moveTo(0, cc); c.quadraticCurveTo(aEnd / 2, cc - 2 * amp, aEnd, cc); c.quadraticCurveTo(aEnd / 2, cc + 2 * amp, 0, cc); c.closePath();
+      c.fillStyle = `rgba(${STR[s].glow},.34)`; c.fill();
+    }
+    c.globalAlpha = 0.24 + 0.56 * wOf(s);
+    c.lineCap = 'butt'; c.strokeStyle = STR[s].col; c.lineWidth = STR[s].w * k * 1.25;
+    c.beginPath(); c.moveTo(0, cc); c.lineTo(aEnd, cc); c.stroke();
+    c.globalAlpha = 1;
+  }
+  const i0 = Math.min(2, Math.floor(M.u)), cc = cS[i0] + (cS[i0 + 1] - cS[i0]) * (M.u - i0), aB = uToA(3 * ks);
+  const phi = clamp(sgn * (M.elev - S.me0), -40, 40) * Math.PI / 180, sn = Math.sin(phi), cs = Math.cos(phi), Lb = L + X, o = 11 * k;
+  for (let s = 0; s < 4; s++) {
+    const wgt = wOf(s);
+    if (!wgt) continue;
+    const a = aB - (cS[s] - cc) / cs * sn, R = 38 * k, rg = c.createRadialGradient(a, cS[s], 0, a, cS[s], R);
+    rg.addColorStop(0, `rgba(255,240,210,${(0.35 + 0.6 * SS[s].vis) * wgt})`); rg.addColorStop(1, 'rgba(255,205,140,0)');
+    c.fillStyle = rg; c.fillRect(a - R, cS[s] - R, 2 * R, 2 * R);
+  }
+  c.lineCap = 'butt';
+  c.strokeStyle = 'rgba(64,28,9,.6)'; c.lineWidth = 5 * k;
+  c.beginPath(); c.moveTo(aB - Lb * sn + o * cs, cc + Lb * cs + o * sn); c.lineTo(aB + Lb * sn + o * cs, cc - Lb * cs + o * sn); c.stroke();
+  c.strokeStyle = 'rgba(250,242,225,.62)'; c.lineWidth = 7 * k;
+  c.beginPath(); c.moveTo(aB - Lb * sn, cc + Lb * cs); c.lineTo(aB + Lb * sn, cc - Lb * cs); c.stroke();
+  for (let s = 0; s < 4; s++) {
+    const wgt = wOf(s);
+    if (!wgt) continue;
+    c.fillStyle = `rgba(255,248,235,${0.95 * wgt})`;
+    c.beginPath(); c.arc(aB - (cS[s] - cc) / cs * sn, cS[s], 5 * k, 0, Math.PI * 2); c.fill();
+  }
+
+  // scritte
+  setScreen(c);
+  c.textAlign = 'center'; c.textBaseline = 'middle';
+  if (snap) {
+    for (let i = 0; i < 5; i++) {
+      const [x, y] = toScreen(uToA((i + 0.5) * ks), X / 2), on = M.deg === i;
+      c.fillStyle = on ? '#1b120c' : '#f6ecdf'; c.font = font(700, 27);
+      c.fillText(S.names === 'none' ? String(i) : names[pc12(STR[sd].midi + off[i])], x, y - 8 * k);
+      c.fillStyle = on ? 'rgba(27,18,12,.8)' : 'rgba(246,236,223,.5)'; c.font = font(600, 12);
+      c.fillText(i === 0 ? 'corda vuota' : i + 'º dito', x, y + 17 * k);
+    }
+  } else {
     for (let j = 0; j < 8; j++) {
-      const f = (j + 0.5) / 8, m = STR[sd].midi + j, ink = j === 0 || pcs.includes(m % 12);
-      const x = q.v ? q.sx + 46 * k : q.sx + q.sw * f, y = q.v ? q.sy + q.sh * (1 - f) : q.sy + 30 * k;
-      c.strokeStyle = 'rgba(255,238,215,.12)'; c.lineWidth = 1; c.beginPath();
-      if (q.v) { c.moveTo(q.sx + 92 * k, y); c.lineTo(q.sx + q.sw - 14, y); } else { c.moveTo(x, q.sy + 56 * k); c.lineTo(x, q.sy + q.sh - 14); }
-      c.stroke();
-      c.font = font(ink ? 700 : 500, ink ? 20 : 13);
-      c.fillStyle = ink ? 'rgba(246,236,223,.88)' : 'rgba(246,236,223,.32)';
+      const m = STR[sd].midi + j, ink = j === 0 || pcs.includes(m % 12), [x, y] = toScreen(uToA((j + 0.5) * L / 8), X / 2);
+      c.font = font(ink ? 700 : 500, ink ? 22 : 14);
+      c.fillStyle = ink ? 'rgba(246,236,223,.92)' : 'rgba(246,236,223,.36)';
       c.fillText(S.names === 'none' ? (ink ? '•' : '·') : names[pc12(m)], x, y);
     }
-    const f = (M.fs + 0.5) / 8;
-    c.strokeStyle = held ? '#eaa24c' : 'rgba(234,162,76,.55)'; c.lineWidth = 5 * k; c.lineCap = 'round'; c.beginPath();
-    if (q.v) { const y = q.sy + q.sh * (1 - f); c.moveTo(q.sx + 92 * k, y); c.lineTo(q.sx + q.sw - 14, y); }
-    else { const x = q.sx + q.sw * f; c.moveTo(x, q.sy + 56 * k); c.lineTo(x, q.sy + q.sh - 14); }
-    c.stroke();
+  }
+  // nomi delle corde, in fondo a ciascuna
+  const onAcc = snap && M.deg === (G.portrait ? 0 : 4);
+  c.font = font(700, 13); c.textAlign = G.portrait ? 'center' : 'right';
+  for (let s = 0; s < 4; s++) {
+    const [x, y] = toScreen(G.portrait ? L - 13 * k : L - 10, cS[s]);
+    c.fillStyle = sd === s ? (onAcc ? '#1b120c' : '#ffd9a0') : (onAcc ? 'rgba(27,18,12,.5)' : 'rgba(255,236,210,.45)');
+    c.fillText(S.names === 'en' ? STR[s].en : STR[s].it, x, y);
+  }
+  // quanto "tira" l'arco: barra in alto
+  c.fillStyle = 'rgba(0,0,0,.55)'; c.fillRect(0, 0, G.W, 5);
+  c.fillStyle = '#ffe2b0'; c.fillRect(0, 0, G.W * M.bow, 5);
+  if (!(M.ok && now - M.tEv < 500)) {
+    const msg = !M.ok ? 'Sensori non attivi: tocca ? e scegli Telefono-arco.'
+      : M.n === 0 && now - M.tOn > 1500 ? 'Non arrivano dati dai sensori di movimento. Questa modalità funziona su un telefono, aprendo la pagina in Safari o Chrome.'
+      : 'In attesa dei sensori…';
+    const bw = Math.min(G.W - 28, 420), bh = 108 * k, bx = (G.W - bw) / 2, by = G.H / 2 - bh / 2;
+    c.fillStyle = 'rgba(18,10,6,.9)'; c.beginPath();
+    if (c.roundRect) c.roundRect(bx, by, bw, bh, 14); else c.rect(bx, by, bw, bh);
+    c.fill();
+    c.fillStyle = '#ffd9a0'; c.font = font(600, 15); c.textAlign = 'center';
+    wrapText(c, msg, G.W / 2, G.H / 2, bw - 28, 21 * k);
   }
 }
 
@@ -1025,10 +1106,10 @@ function syncUI(){
   centerBtn.hidden = S.mode !== 'moto';
 }
 function setMode(m){
-  S.mode = m; P.clear(); ghost = null; M.thumb = null;
+  S.mode = m; P.clear(); ghost = null; M.touches.clear();
   if (m === 'moto') { M.tOn = performance.now(); keepAwake(); }
   else if (wake) { try { wake.release(); } catch (e) {} wake = null; }
-  noteEl.textContent = '—'; subEl.textContent = m === 'moto' ? 'Muovi il telefono per suonare' : 'Tocca le corde per suonare';
+  noteEl.textContent = '—'; subEl.textContent = m === 'moto' ? 'Muovi il telefono' : 'Tocca le corde per suonare';
   lastTxt = ''; ro.classList.add('idle'); idle = true;
   save(); syncUI();
 }
@@ -1064,7 +1145,7 @@ $('#setBtn').addEventListener('click', () => { initAudio(); syncUI(); sheet.clas
 $('#doneBtn').addEventListener('click', () => sheet.classList.remove('show'));
 sheet.addEventListener('click', e => { if (e.target === sheet) sheet.classList.remove('show'); });
 
-document.addEventListener('visibilitychange', () => { if (document.hidden) { P.clear(); ghost = null; } else { if (AC && AC.state !== 'running') AC.resume().catch(() => {}); keepAwake(); } });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { P.clear(); ghost = null; M.touches.clear(); } else { if (AC && AC.state !== 'running') AC.resume().catch(() => {}); keepAwake(); } });
 let rz = 0;
 const relayout = () => { cancelAnimationFrame(rz); rz = requestAnimationFrame(layout); };
 window.addEventListener('resize', relayout);
@@ -1074,7 +1155,7 @@ if (window.ResizeObserver) new ResizeObserver(relayout).observe(cv);
 syncUI();
 layout();
 requestAnimationFrame(frame);
-window.__violino = {S, SS, P, G, M, get A(){ return A; }, get AC(){ return AC; },
+window.__violino = {S, SS, P, G, M, bend:{bendNew, bendStep, bendSemis}, get A(){ return A; }, get AC(){ return AC; },
   bodyIR: sr => { const b = makeBodyIR(new OAC(1, 1, sr)); return [b.getChannelData(0), b.getChannelData(1)]; },
   render: (ev, dur, sr = 48000) => { const oc = new OAC(2, Math.ceil(sr * dur), sr), Gr = buildGraph(oc); for (const e of ev) setVoice(Gr, e[0], e[1], e[2], e[3]); return oc.startRendering().then(b => [b.getChannelData(0), b.getChannelData(1)]); }};
 }
